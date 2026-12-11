@@ -1,75 +1,134 @@
 (function () {
-  const grid = document.querySelector(".cache-grid");
-  if (!grid) return;
+  const canvas = document.querySelector(".page-circuit");
+  const ctx = canvas?.getContext("2d");
+  if (!ctx) return;
 
-  const effects = matchMedia("(prefers-reduced-motion: no-preference)");
-  const styles = getComputedStyle(grid);
-  const width = parseFloat(styles.getPropertyValue("--cache-line-width"));
-  const height = parseFloat(styles.getPropertyValue("--cache-line-height"));
-  const capacity = 12;
-  const lines = new Map();
-  let previous;
+  const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+  function addBoard(path, width, height) {
+    const inset = 20;
+    const columns = Math.max(1, Math.floor((width - 2 * inset) / 290));
+    const rows = Math.max(1, Math.floor((height - 2 * inset) / 220));
+    const cellWidth = (width - 2 * inset) / columns;
+    const cellHeight = (height - 2 * inset) / rows;
+    if (cellWidth < 100 || cellHeight < 100) return;
 
-  function reset() {
-    lines.clear();
-    grid.replaceChildren();
-    previous = undefined;
+    const footprints = [
+      [53, 59, 62, 66],
+      [184, 55, 46, 30],
+      [183, 143, 32, 35]
+    ];
+    const routes = [
+      [[46, 72], [26, 72], [26, 28], [75, 28]],
+      [[46, 87], [16, 87], [16, 156], [59, 156]],
+      [[46, 102], [34, 102], [34, 143], [83, 143], [83, 181]],
+      [[46, 117], [43, 117], [43, 170], [66, 170], [66, 197]],
+      [[122, 72], [151, 72], [151, 65], [177, 65]],
+      [[122, 87], [159, 87], [159, 78], [177, 78]],
+      [[122, 102], [144, 102], [144, 118], [237, 118], [237, 100], [265, 100]],
+      [[122, 117], [130, 117], [130, 150], [175, 150]],
+      [[237, 65], [253, 65], [253, 37], [270, 37]],
+      [[237, 78], [269, 78], [269, 59]],
+      [[222, 150], [247, 150], [247, 138], [270, 138]],
+      [[222, 166], [257, 166], [257, 191], [226, 191]],
+      [[175, 166], [154, 166], [154, 187], [121, 187]],
+      [[99, 28], [164, 28], [164, 43], [222, 43], [222, 23]]
+    ];
+
+    for (let row = 0; row < rows; row++) {
+      for (let column = 0; column < columns; column++) {
+        const mirror = (row + column) % 2 === 1;
+        const baseX = inset + column * cellWidth;
+        const baseY = inset + row * cellHeight;
+        const xAt = x => baseX + (mirror ? 290 - x : x) * cellWidth / 290;
+        const yAt = y => baseY + y * cellHeight / 220;
+        const pad = (x, y, radius) => {
+          path.moveTo(xAt(x) + radius, yAt(y));
+          path.arc(xAt(x), yAt(y), radius, 0, Math.PI * 2);
+        };
+
+        for (const [x, y, w, h] of footprints) {
+          const left = xAt(mirror ? x + w : x);
+          path.rect(left, yAt(y), w * cellWidth / 290, h * cellHeight / 220);
+        }
+
+        for (const route of routes) {
+          const [[startX, startY], ...rest] = route;
+          path.moveTo(xAt(startX), yAt(startY));
+          for (const [x, y] of rest) path.lineTo(xAt(x), yAt(y));
+
+          const [endX, endY] = rest[rest.length - 1];
+          pad(startX, startY, 2);
+          pad(endX, endY, 2.8);
+        }
+      }
+    }
   }
 
-  window.addEventListener("resize", reset);
-  effects.addEventListener("change", reset);
-  const home = grid.parentElement;
-  home.addEventListener("pointerleave", () => { previous = undefined; });
-  function accessLine(event) {
-    if (!effects.matches) return;
-    const bounds = grid.getBoundingClientRect();
+  let traces;
+  let width = 0;
+  let height = 0;
+  let pointer;
+  let frame = 0;
+
+  function draw() {
+    frame = 0;
+    if (!traces) return;
+
+    ctx.clearRect(0, 0, width, height);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "#d8cbd533";
+    ctx.stroke(traces);
+
+    if (pointer) {
+      const light = ctx.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 175);
+      light.addColorStop(0, "#f0bbd4bd");
+      light.addColorStop(0.42, "#f0bbd470");
+      light.addColorStop(1, "#f0bbd400");
+      ctx.strokeStyle = light;
+      ctx.lineWidth = 1.25;
+      ctx.stroke(traces);
+    }
+  }
+
+  function scheduleDraw() {
+    if (!frame) frame = requestAnimationFrame(draw);
+  }
+
+  function resize() {
+    const bounds = canvas.getBoundingClientRect();
+    width = bounds.width;
+    height = bounds.height;
+    const scale = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+
+    traces = new Path2D();
+    if (width > 0 && height > 0) addBoard(traces, width, height);
+    scheduleDraw();
+  }
+
+  function clearLight() {
+    if (!pointer) return;
+    pointer = undefined;
+    scheduleDraw();
+  }
+
+  const page = canvas.parentElement;
+  page.addEventListener("pointermove", event => {
+    if (!motion.matches || event.pointerType !== "mouse") return;
+    const bounds = canvas.getBoundingClientRect();
     if (event.clientX < bounds.left || event.clientX >= bounds.right ||
         event.clientY < bounds.top || event.clientY >= bounds.bottom) {
-      previous = undefined;
+      clearLight();
       return;
     }
-
-    const column = Math.floor((event.clientX - bounds.left) / width);
-    const row = Math.floor((event.clientY - bounds.top) / height);
-    const key = `${column},${row}`;
-    if (event.pointerType === "mouse") {
-      if (key === previous) return;
-      previous = key;
-    }
-
-    const hit = lines.get(key);
-    if (hit) {
-      // Map insertion order tracks least to most recently accessed.
-      lines.delete(key);
-      lines.set(key, hit);
-      hit.getAnimations().forEach(animation => animation.cancel());
-      hit.animate([{ backgroundColor: "#d15a8955" }, {}], 320);
-      return;
-    }
-
-    if (lines.size === capacity) {
-      const [oldestKey, oldest] = lines.entries().next().value;
-      lines.delete(oldestKey);
-      oldest.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: 220,
-        fill: "forwards"
-      }).onfinish = () => oldest.remove();
-    }
-
-    const line = document.createElement("span");
-    line.style.left = `${column * width + 1}px`;
-    line.style.top = `${row * height + 1}px`;
-    grid.append(line);
-    lines.set(key, line);
-    line.animate([{ opacity: 0 }, { opacity: 1 }], 130);
-  }
-
-  home.addEventListener("pointermove", event => {
-    if (event.pointerType === "mouse") accessLine(event);
+    pointer = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+    scheduleDraw();
   });
-  home.addEventListener("click", event => {
-    if (event.pointerType === "touch" || event.pointerType === "pen") accessLine(event);
-  });
+  page.addEventListener("pointerleave", clearLight);
+  motion.addEventListener("change", clearLight);
+  new ResizeObserver(resize).observe(canvas);
 })();
 
 (function () {
