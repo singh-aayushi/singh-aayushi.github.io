@@ -1,4 +1,78 @@
 (function () {
+  const grid = document.querySelector(".cache-grid");
+  if (!grid) return;
+
+  const effects = matchMedia("(prefers-reduced-motion: no-preference)");
+  const styles = getComputedStyle(grid);
+  const width = parseFloat(styles.getPropertyValue("--cache-line-width"));
+  const height = parseFloat(styles.getPropertyValue("--cache-line-height"));
+  const capacity = 12;
+  const lines = new Map();
+  let previous;
+
+  function reset() {
+    lines.clear();
+    grid.replaceChildren();
+    previous = undefined;
+  }
+
+  window.addEventListener("resize", reset);
+  effects.addEventListener("change", reset);
+  const home = grid.parentElement;
+  home.addEventListener("pointerleave", () => { previous = undefined; });
+  function accessLine(event) {
+    if (!effects.matches) return;
+    const bounds = grid.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX >= bounds.right ||
+        event.clientY < bounds.top || event.clientY >= bounds.bottom) {
+      previous = undefined;
+      return;
+    }
+
+    const column = Math.floor((event.clientX - bounds.left) / width);
+    const row = Math.floor((event.clientY - bounds.top) / height);
+    const key = `${column},${row}`;
+    if (event.pointerType === "mouse") {
+      if (key === previous) return;
+      previous = key;
+    }
+
+    const hit = lines.get(key);
+    if (hit) {
+      // Map insertion order tracks least to most recently accessed.
+      lines.delete(key);
+      lines.set(key, hit);
+      hit.getAnimations().forEach(animation => animation.cancel());
+      hit.animate([{ backgroundColor: "#d15a8955" }, {}], 320);
+      return;
+    }
+
+    if (lines.size === capacity) {
+      const [oldestKey, oldest] = lines.entries().next().value;
+      lines.delete(oldestKey);
+      oldest.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: 220,
+        fill: "forwards"
+      }).onfinish = () => oldest.remove();
+    }
+
+    const line = document.createElement("span");
+    line.style.left = `${column * width + 1}px`;
+    line.style.top = `${row * height + 1}px`;
+    grid.append(line);
+    lines.set(key, line);
+    line.animate([{ opacity: 0 }, { opacity: 1 }], 130);
+  }
+
+  home.addEventListener("pointermove", event => {
+    if (event.pointerType === "mouse") accessLine(event);
+  });
+  home.addEventListener("click", event => {
+    if (event.pointerType === "touch" || event.pointerType === "pen") accessLine(event);
+  });
+})();
+
+(function () {
   /* ---------- mux nav: mark current input, light up its path through the gates ---------- */
   const here = location.pathname.split("/").pop() || "index.html";
   let code = null;

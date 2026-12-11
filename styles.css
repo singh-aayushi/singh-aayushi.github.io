@@ -301,6 +301,37 @@ main {
   max-width: 66rem;
   width: 100%;
 }
+.home {
+  position: relative;
+  isolation: isolate;
+}
+.cache-grid {
+  --cache-line-width: 56px;
+  --cache-line-height: 28px;
+  position: absolute;
+  inset: 0;
+  grid-column: 2;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  display: none;
+  background-image:
+    linear-gradient(to right, #b23a6a0a 1px, transparent 1px),
+    linear-gradient(to bottom, #b23a6a0a 1px, transparent 1px);
+  background-size: var(--cache-line-width) var(--cache-line-height);
+}
+.cache-grid span {
+  position: absolute;
+  width: calc(var(--cache-line-width) - 2px);
+  height: calc(var(--cache-line-height) - 2px);
+  border: 1px solid #b23a6a35;
+  background: #d15a8920;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cache-grid {
+    display: block;
+  }
+}
 .reg {
   font-family: var(--mono);
   font-size: 0.8rem;
@@ -634,6 +665,10 @@ footer.foot {
 @media (max-width: 760px) {
   body {
     grid-template-columns: 1fr;
+  }
+  .cache-grid {
+    grid-column: 1;
+    grid-row: 2;
   }
   aside.side {
     position: static;
